@@ -1,0 +1,7 @@
+{
+  "visits": "stops.csv",
+  "density": "pickups.csv",
+  "hexagons": "pickups.csv",
+  "routes": "routes.csv",
+  "districts": "districts.geojson"
+}

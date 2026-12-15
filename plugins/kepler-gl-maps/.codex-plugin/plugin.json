@@ -1,0 +1,37 @@
+{
+  "name": "kepler-gl-maps",
+  "version": "0.1.0",
+  "description": "Create interactive HTML maps from CSV, GeoJSON and location data. Plot points, draw routes, animate trips and map density without a live browser connection.",
+  "author": {
+    "name": "kepler.gl plugin contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "maps",
+    "geospatial",
+    "heatmap",
+    "GIS",
+    "GeoJSON",
+    "maps"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "kepler.gl Interactive Maps",
+    "shortDescription": "Create interactive HTML maps from CSV, GeoJSON and location data",
+    "longDescription": "Create interactive HTML maps from CSV, GeoJSON and location data. Plot points, draw routes, animate trips and map density without a live browser connection.",
+    "developerName": "kepler.gl plugin contributors",
+    "category": "Data Visualization",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Map these stores by sales and save an interactive HTML file",
+      "Turn this GPS track into an animated map",
+      "Show pickup density as a heatmap"
+    ],
+    "brandColor": "#1FBAD6",
+    "composerIcon": "./assets/icon-small.svg",
+    "logo": "./assets/icon-large.svg"
+  }
+}

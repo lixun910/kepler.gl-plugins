@@ -1,0 +1,34 @@
+{
+  "name": "kepler-gl-plugins",
+  "interface": {
+    "displayName": "kepler.gl Maps"
+  },
+  "plugins": [
+    {
+      "name": "kepler-gl-maps",
+      "description": "Create interactive HTML maps from CSV, GeoJSON and location data. Plot points, draw routes, animate trips and map density without a live browser connection.",
+      "source": {
+        "source": "local",
+        "path": "./plugins/kepler-gl-maps"
+      },
+      "category": "Data Visualization",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      }
+    },
+    {
+      "name": "kepler-gl-live",
+      "description": "Open and edit a live map in your browser. Load local data, visualize flows, animate trips and compare maps side by side through a local bridge.",
+      "source": {
+        "source": "local",
+        "path": "./plugins/kepler-gl-live"
+      },
+      "category": "Data Visualization",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      }
+    }
+  ]
+}
