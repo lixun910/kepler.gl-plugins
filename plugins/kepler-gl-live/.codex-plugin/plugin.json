@@ -1,6 +1,6 @@
 {
   "name": "kepler-gl-live",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open and edit a live map in your browser. Load local data, visualize flows, animate trips and compare maps side by side through a local bridge.",
   "author": {
     "name": "kepler.gl plugin contributors"

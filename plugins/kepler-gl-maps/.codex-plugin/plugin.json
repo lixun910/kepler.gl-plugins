@@ -1,6 +1,6 @@
 {
   "name": "kepler-gl-maps",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Create interactive HTML maps from CSV, GeoJSON and location data. Plot points, draw routes, animate trips and map density without a live browser connection.",
   "author": {
     "name": "kepler.gl plugin contributors"

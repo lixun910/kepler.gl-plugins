@@ -4,11 +4,15 @@ Ask for a map in your own words. Start with a CSV and a question like **“Where
 
 [![A heatmap of 737 simulated pickups around San Francisco](examples/previews/density.png)](examples/density.json)
 
+## Upgrading from 0.1.0
+
+Refresh the marketplace in your client, update both plugins to 0.1.1 and start a new session. Check for `map_open-browser`, `map_load-data` and `map_open-project` in Live. If your client freezes tool discovery, reconnect after the update.
+
 ## Choose your workflow
 
 | Plugin | Try asking | Setup |
 | --- | --- | --- |
-| [Interactive Maps](plugins/kepler-gl-maps) | “Color the stores by sales and give me an HTML map.” | Python 3.12 and `keplergl==0.4.0`. Skills only. |
+| [Interactive Maps](plugins/kepler-gl-maps) | “Color the stores by sales and give me an HTML map.” | Python 3.9+ standard library for CSV and GeoJSON recipes. Skills only. |
 | [Live Maps](plugins/kepler-gl-live) | “Open a map of my deliveries. Now compare Monday and Friday side by side.” | Local desktop agent, Node 24 with npm 11, Chrome and network access. |
 
 Install either or both. No kepler.gl account or hosted MCP service is required. This community marketplace uses the existing kepler.gl web app and open source packages.
@@ -31,7 +35,7 @@ claude plugin install kepler-gl-maps@kepler-gl-plugins
 claude plugin install kepler-gl-live@kepler-gl-plugins
 ```
 
-Start a fresh session so the client loads the skills and tools. Try “Map [these six stops](examples/stops.csv) by visits.” Attach the file or give the agent its local path. For Live, allow the browser's local network prompt for kepler.gl. The agent can open the local launcher for you. If the client cannot open a visible browser, follow the loopback link it returns on the same computer.
+Start a fresh session so the client loads the skills and tools. Try “Map [these six stops](examples/stops.csv) by visits.” Attach the file or give the agent its local path. For Live, the plugin opens the default browser on the machine running the client. Allow local network access for kepler.gl when prompted. If the page does not connect, check the browser's site permissions and retry while the session is running. A loopback link expires when the MCP process exits. With a headless client, use Interactive Maps or a local desktop session.
 
 ## Five examples
 
@@ -46,11 +50,10 @@ All data below is synthetic. Click a preview for the full screenshot. Each recip
 
 [Heatmap recipe](examples/density.json) · [Pickup data](examples/pickups.csv) · [Download the five HTML maps](https://github.com/lixun910/kepler.gl-plugins/releases/latest/download/example-maps.zip)
 
-To reproduce a map from this checkout without installing an agent plugin, run the following in a Python 3.12 virtual environment.
+To reproduce a map from this checkout, run the following with Python 3.9 or newer. The five bundled presets and recipes use only the standard library.
 
 ```sh
-python -m pip install keplergl==0.4.0
-python plugins/kepler-gl-maps/skills/interactive-maps/scripts/render.py examples/density.json examples/pickups.csv pickups.html
+python3 plugins/kepler-gl-maps/skills/interactive-maps/scripts/render.py heatmap examples/pickups.csv pickups.html
 ```
 
 ## What runs where

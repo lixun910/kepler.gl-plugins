@@ -1,31 +1,30 @@
 ---
 name: interactive-maps
-description: Create interactive geographic maps and downloadable HTML files from coordinates, CSV, GeoJSON, Parquet or DataFrames. Plot stores by sales, show pickup density, map regional rates, draw routes, animate GPS tracks or visualize H3 cells. Use for “map these locations” or “把这个表格做成交互式地图”. Prefer live-map for edits in an open tab. Exclude mind maps and route planning.
+description: Create interactive geographic maps and downloadable HTML files from coordinates, CSV, GeoJSON, Parquet or DataFrames. Default for mapping locations, store visits, pickup heatmaps, regional rates, routes and GPS trips, including “把门店画在地图上” and “上车点集中在哪儿”. For an explicitly live browser session use live-map. Exclude diagrams and directions.
 ---
 
-# Make an interactive map
+# Create a geographic map
 
-Honor the requested output. For live editing, use the live-map skill if installed. With native WebMCP and no bridge, open https://kepler.gl/demo in the visible browser, discover the page tools, read kepler.get-map-skill and follow its schemas. Verify with map.get-dataset-context. If a live map is explicitly required and unavailable, explain the limitation before substituting a file.
+For locations, density or regional data, deliver an interactive kepler.gl HTML map by default. For an explicit live browser request, use live-map if installed, or use a native WebMCP browser to open https://kepler.gl/demo, read kepler.get-map-skill and verify with map.get-dataset-context.
 
-For an HTML deliverable, use Python with keplergl 0.4.0. No local service is required. HTML embeds the selected data and loads libraries and basemaps over the network. Keep private output local. Inspect coordinate order, CRS, missing values, time units and column types. Project to WGS84 if needed. Name the intended layer type and expected feature count.
+## Common maps
 
-## Fast path
-
-For one layer, write a small recipe and run the included [renderer](scripts/render.py) relative to this skill directory. Use an existing suitable environment or install keplergl==0.4.0 in a temporary virtual environment.
-
-```json
-{"version":1,"layer":"point","columns":{"lat":"latitude","lng":"longitude"},"colorBy":"sales"}
-```
+Inspect the header and a few rows, then run the bundled renderer directly. It uses only the Python 3.9+ standard library. No pip, virtual environment, package probe, imports of keplergl, or hand-written HTML are needed. Resolve SCRIPT to the absolute [scripts/render.py](scripts/render.py) **in this skill folder**. Run one matching command from the data directory.
 
 ```sh
-python scripts/render.py recipe.json locations.csv map.html
+python3 "$SCRIPT" point locations.csv map.html --color-by sales
+python3 "$SCRIPT" heatmap locations.csv density.html
+python3 "$SCRIPT" hexagon locations.csv counts.html
+python3 "$SCRIPT" geojson districts.geojson rates.html --color-by rate
 ```
 
-Use point, heatmap or hexagon with lat/lng. Arc takes lat0/lng0/lat1/lng1. For a GeoJSON FeatureCollection use geojson with empty columns. Optional numeric colorBy applies to point and geojson. Keep only the fields needed for the map in the input. Pass the authorized file separately from the recipe.
+Coordinates default to lat and lng. Use --lat latitude --lng longitude for other column names. Use --color-by only for a numeric point or GeoJSON field. For routes, pass a JSON file as the first argument containing `{"version":1,"layer":"arc","columns":{"lat0":"from_lat","lng0":"from_lng","lat1":"to_lat","lng1":"to_lng"}}`. Use a new output filename.
+
+If asked where locations cluster, generate the map first, then summarize concentrations from the data. Report any transformations or excluded rows. HTML embeds the data and needs network access for libraries and basemaps. Keep private output local. If generation fails, fix the input or explain the failure before switching engines.
 
 ## Custom maps
 
-For other formats and richer maps use KeplerGl(data={name: table}, config=config).save_to_html(file_name=path, center_map=True). Match dataId to name exactly. Put visualChannels beside config on each layer. Check untrusted strings for HTML script delimiters before embedding. For a rendered file prefer the fast path where applicable.
+Only for formats or layers beyond the bundled renderer, install keplergl==0.4.0 in a separate environment and use KeplerGl(data={name: table}, config=config).save_to_html(file_name=path, center_map=True). Match dataId to name exactly. Put visualChannels beside config on each layer. Check untrusted strings for HTML script delimiters before embedding. For a rendered file prefer the fast path where applicable.
 
 - [Points](references/point-map.md), [heatmaps](references/heatmap.md), [hexagonal aggregation](references/hexbin-aggregation-map.md) and [H3 IDs](references/h3-hexagon-map.md)
 - [Regional polygons](references/geojson-polygon-map.md), [contours](references/contour-map.md), [Voronoi](references/voronoi-map.md) and [Zarr](references/zarr-layer.md)

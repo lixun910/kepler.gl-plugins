@@ -10,10 +10,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install keplergl==0.4.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/bridge.test.cjs
       - run: python scripts/catalog.py && git diff --exit-code
-      - run: python -m unittest discover -s tests -v
-      - run: python scripts/build.py
+      - run: python -S -m unittest discover -s tests -v
+      - run: python -S scripts/build.py
       - uses: actions/upload-artifact@v4
         with:
           name: kepler-gl-plugins

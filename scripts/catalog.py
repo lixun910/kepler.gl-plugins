@@ -3,13 +3,13 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.0"
+VERSION = "0.1.1"
+BRIDGE = "3.3.0-alpha.38"
 RELAY = {
     "command": "npx",
     "args": ["-y", "--legacy-peer-deps", "--ignore-scripts",
-             "--package=@kepler.gl/mcp@3.3.0-alpha.38", "--package=@babel/runtime@7.28.4",
-             "--", "kepler-mcp", "--host", "127.0.0.1", "--port", "0",
-             "--map-url", "https://kepler.gl/demo"],
+             f"--package=@kepler.gl/mcp@{BRIDGE}", "--package=@babel/runtime@7.28.4",
+             "--", "node", "./bridge.cjs", BRIDGE],
 }
 PLUGINS = {
     "maps": ("Interactive Maps", "Create interactive HTML maps from CSV, GeoJSON and location data. Plot points, draw routes, animate trips and map density without a live browser connection.",
@@ -40,8 +40,9 @@ def generate():
         manifest = dict(common, skills="./skills/", interface=ui)
         if slug == "live":
             manifest["mcpServers"] = "./mcp.json"
-            write(path / "mcp.json", {"mcpServers": {name: dict(RELAY, startup_timeout_sec=180, tool_timeout_sec=300)}})
-            write(path / ".mcp.json", {"mcpServers": {name: RELAY}})
+            write(path / "mcp.json", {"mcpServers": {name: dict(RELAY, cwd=".", startup_timeout_sec=180, tool_timeout_sec=300)}})
+            claude_args = ["${CLAUDE_PLUGIN_ROOT}/bridge.cjs" if arg == "./bridge.cjs" else arg for arg in RELAY["args"]]
+            write(path / ".mcp.json", {"mcpServers": {name: dict(RELAY, args=claude_args)}})
         write(path / ".codex-plugin/plugin.json", manifest)
         write(path / ".claude-plugin/plugin.json", common)
         source = "./plugins/" + name

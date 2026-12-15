@@ -9,14 +9,11 @@
         "--package=@kepler.gl/mcp@3.3.0-alpha.38",
         "--package=@babel/runtime@7.28.4",
         "--",
-        "kepler-mcp",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "0",
-        "--map-url",
-        "https://kepler.gl/demo"
+        "node",
+        "./bridge.cjs",
+        "3.3.0-alpha.38"
       ],
+      "cwd": ".",
       "startup_timeout_sec": 180,
       "tool_timeout_sec": 300
     }

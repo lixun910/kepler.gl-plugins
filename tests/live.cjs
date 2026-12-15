@@ -6,7 +6,7 @@ const {
   StdioClientTransport,
 } = require("@modelcontextprotocol/sdk/client/stdio.js");
 const puppeteer = require("puppeteer-core");
-const config = require("../plugins/kepler-gl-live/.mcp.json").mcpServers[
+const config = require("../plugins/kepler-gl-live/mcp.json").mcpServers[
   "kepler-gl-live"
 ];
 const client = new Client({ name: "kepler-smoke", version: "1.0.0" });
@@ -20,10 +20,35 @@ async function main() {
   let browser;
   try {
     await client.connect(
-      new StdioClientTransport({ ...config, stderr: "ignore" }),
+      new StdioClientTransport({
+        ...config,
+        cwd: path.resolve(__dirname, "../plugins/kepler-gl-live"),
+        stderr: "inherit",
+      }),
       { timeout: 180000 }
     );
     const status = async () => JSON.parse(await call("map_get-status"));
+    async function checkDiscovery() {
+      const { tools } = await client.listTools();
+      for (const name of [
+        "map_load-data",
+        "map_open-project",
+        "map_open-browser",
+      ]) {
+        const tool = tools.find((t) => t.name === name);
+        assert(tool);
+        assert.equal(tool.inputSchema.oneOf, undefined);
+      }
+    }
+    await checkDiscovery();
+    for (const name of ["map_load-data", "map_open-project"]) {
+      for (const args of [
+        {},
+        { url: "https://example.org", filePath: "/ignored" },
+      ]) {
+        await assert.rejects(call(name, args), /exactly one/);
+      }
+    }
     const initial = await status();
     assert.equal(initial.state, "disconnected");
     const launch = initial.launcherUrl;
@@ -52,6 +77,10 @@ async function main() {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       ready = await status();
     }
+    await checkDiscovery();
+    const reused = JSON.parse(await call("map_open-browser"));
+    assert(reused.toolsNegotiated);
+    assert.equal(reused.launcherUrl, launch);
     assert(ready.capabilities.localFileImport);
     assert(ready.capabilities.tools.includes("kepler_get-map-skill"));
     assert.match(await call("kepler_get-map-skill"), /map\.add-layer/);

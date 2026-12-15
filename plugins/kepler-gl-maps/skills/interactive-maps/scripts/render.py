@@ -4,9 +4,8 @@ import json
 import math
 from pathlib import Path
 
-import pandas as pd
-from keplergl._html_export import export_map_html
-from shapely.geometry import shape
+import csv
+import io
 
 ROLES = {"point": {"lat", "lng"}, "heatmap": {"lat", "lng"}, "hexagon": {"lat", "lng"},
          "arc": {"lat0", "lng0", "lat1", "lng1"}, "geojson": set()}
@@ -33,48 +32,84 @@ def prepare(recipe, source):
         features = data["features"]
         if any(f.get("type") != "Feature" or not f.get("geometry") for f in features):
             raise ValueError("Expected a geometry on every feature")
-        frame = pd.DataFrame([f.get("properties") or {} for f in features], index=range(len(features)))
+        frame = [f.get("properties") or {} for f in features]
         columns = {"geojson": "_geojson"}
     else:
-        data = frame = pd.read_csv(source, compression=None)
-        if not len(frame):
-            raise ValueError("Empty CSV")
+        data = source.read_text(encoding="utf-8-sig")
+        reader = csv.DictReader(io.StringIO(data, newline=""))
+        names = reader.fieldnames or []
+        if not names or len(set(names)) != len(names) or not all(names):
+            raise ValueError("Expected a CSV with unique nonempty column names")
+        frame = list(reader)
+        if not frame or any(None in row or None in row.values() for row in frame):
+            raise ValueError("Empty CSV or inconsistent row widths")
         for role, field in columns.items():
             limit = 90 if role.startswith("lat") else 180
-            if field not in frame or not pd.to_numeric(frame[field], errors="coerce").between(-limit, limit).all():
+            if any(not -limit <= float(row.get(field, "nan")) <= limit for row in frame):
                 raise ValueError(f"Missing or invalid {role} field: {field}")
     visual = {}
     style = {"opacity": 0.83, **STYLES[kind]}
     if "colorBy" in recipe:
         field = recipe["colorBy"]
-        if kind not in ("point", "geojson") or field not in frame or frame[field].dtype.kind not in "iuf":
+        if kind not in ("point", "geojson") or not isinstance(field, str):
             raise ValueError("colorBy requires a numeric point or GeoJSON field")
-        if not frame[field].map(math.isfinite).all():
+        values = [row.get(field) for row in frame]
+        if any(v is None or isinstance(v, bool) or not math.isfinite(float(v)) for v in values):
             raise ValueError("Missing or nonfinite color value")
-        dtype = "real" if frame[field].dtype.kind == "f" else "integer"
+        dtype = "integer" if all(str(v).lstrip("-").isdigit() for v in values) else "real"
         visual = {"colorField": {"name": field, "type": dtype}, "colorScale": "quantile"}
         style["colorRange"] = {"name": "Lagoon", "type": "sequential", "category": "Custom",
                                "colors": ["#263C85", "#126BA5", "#00A5AB", "#55D8A1", "#FFDE74"]}
     layer = {"id": "primary", "type": kind, "visualChannels": visual,
              "config": {"dataId": "places", "label": source.stem, "columns": columns,
                         "color": [22, 200, 194], "isVisible": True, "visConfig": style}}
-    return data, layer, len(frame)
+    points = positions(data, frame, columns)
+    return data, layer, len(frame), camera(points)
 
 
-def camera(data, layer):
-    """Compute Web Mercator bounds, leaving space for the editor and arc curvature."""
-    if isinstance(data, dict):
-        boxes = [shape(f["geometry"]).bounds for f in data["features"]]
-        west, south, east, north = zip(*boxes)
-        left, bottom, right, top = min(west), min(south), max(east), max(north)
-        if not (-180 <= left <= right <= 180 and -90 <= bottom <= top <= 90):
-            raise ValueError("Expected WGS84 GeoJSON coordinates")
+def vertices(coords):
+    if not isinstance(coords, list) or not coords:
+        raise ValueError("Empty or invalid GeoJSON geometry")
+    if isinstance(coords[0], list):
+        for part in coords:
+            yield from vertices(part)
+    elif len(coords) >= 2 and all(type(n) in (int, float) for n in coords):
+        yield coords[0], coords[1]
     else:
-        fields = layer["config"]["columns"]
-        lats = [data[v] for k, v in fields.items() if k.startswith("lat")]
-        lngs = [data[v] for k, v in fields.items() if k.startswith("lng")]
-        left, right = min(c.min() for c in lngs), max(c.max() for c in lngs)
-        bottom, top = min(c.min() for c in lats), max(c.max() for c in lats)
+        raise ValueError("Invalid GeoJSON position")
+
+
+def geometry_points(geometry):
+    if geometry["type"] == "GeometryCollection":
+        for child in geometry["geometries"]:
+            yield from geometry_points(child)
+    elif geometry["type"] in {"Point","LineString","Polygon","MultiPoint","MultiLineString","MultiPolygon"}:
+        yield from vertices(geometry["coordinates"])
+    else:
+        raise ValueError("Unknown GeoJSON geometry")
+
+
+def positions(data, frame, columns):
+    if isinstance(data, dict):
+        for feature in data["features"]:
+            yield from geometry_points(feature["geometry"])
+    else:
+        for row in frame:
+            for key in columns:
+                if key.startswith("lat"):
+                    yield float(row[columns["lng" + key[3:]]]), float(row[columns[key]])
+
+
+def camera(points):
+    """Compute Web Mercator bounds, leaving space for the editor and arc curvature."""
+    left, bottom, right, top = 180, 90, -180, -90
+    for x, y in points:
+        if not (-180 <= x <= 180 and -90 <= y <= 90):
+            raise ValueError("Expected WGS84 coordinates")
+        left, right = min(left, x), max(right, x)
+        bottom, top = min(bottom, y), max(top, y)
+    if left > right:
+        raise ValueError("No geographic coordinates")
 
     def mercator(y):
         return math.asinh(math.tan(math.radians(max(-85, min(y, 85)))))
@@ -88,19 +123,15 @@ def camera(data, layer):
 def render(recipe, source, output):
     if output.suffix.lower() != ".html":
         raise ValueError("Choose an HTML output file")
-    data, layer, rows = prepare(recipe, source)
-    view, dx, dy = camera(data, layer)
+    data, layer, rows, (view, dx, dy) = prepare(recipe, source)
     config = {"version": "v1", "config": {"visState": {"layers": [layer]}, "mapState": view}}
-    # The upstream template embeds JSON in a script element. Escape HTML
-    # delimiters in the serialized payload while preserving parsed values.
-    html = export_map_html(data={"places": data}, config=config, center_map=False)
-    # The pinned UMD package injects its own styles. Its separate CSS URL is absent.
-    html = html.replace('<link href="https://unpkg.com/kepler.gl@3.3.0-alpha.18/umd/keplergl.min.css" rel="stylesheet">', '')
-    start = html.index("  datasets.push(")
-    end = html.rindex("window.setTimeout(")
-    payload = html[start:end]
-    if "var config = " not in payload or "process" not in payload:
-        raise ValueError("Unrecognized export template")
+    # MIT keplergl 0.4.0 bootstrap with a single insertion point.
+    template = Path(__file__).with_name("map.html").read_text(encoding="utf8")
+    processor = "processGeojson" if isinstance(data, dict) else "processCsvData"
+    encoded = json.dumps(data, ensure_ascii=False, allow_nan=False)
+    payload = ('datasets.push({info: {id: "places", label: "places"}, data: keplerGl.'
+               + processor + '(' + encoded + ')});\n        var config = '
+               + json.dumps(config, ensure_ascii=False, allow_nan=False) + ';')
     width = max(dx, 1e-8) * 512
     height = max(dy, dx * 0.65 if layer["type"] == "arc" else 0) * 512
     fit = f"""
@@ -108,7 +139,7 @@ def render(recipe, source, output):
           Math.max(240, window.innerWidth - 340) / {width}, window.innerHeight / {height}
         ))));
         """
-    html = html[:start] + payload.replace("<", r"\u003c") + fit + html[end:]
+    html = template.replace("/*MAP_PAYLOAD*/", payload.replace("<", r"\u003c") + fit)
     with output.open("x", encoding="utf8") as stream:
         stream.write(html)
     return {"path": str(output), "rows": rows, "layers": [layer["type"]],
@@ -117,7 +148,18 @@ def render(recipe, source, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("recipe", "source", "output"):
-        parser.add_argument(name, type=Path)
+    parser.add_argument("recipe", help="JSON file or a layer preset")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--lat", default="lat")
+    parser.add_argument("--lng", default="lng")
+    parser.add_argument("--color-by")
     args = parser.parse_args()
-    print(json.dumps(render(json.loads(args.recipe.read_text(encoding="utf8")), args.source, args.output)))
+    if args.recipe in {"point", "heatmap", "hexagon", "geojson"}:
+        columns = {} if args.recipe == "geojson" else {"lat": args.lat, "lng": args.lng}
+        recipe = {"version": 1, "layer": args.recipe, "columns": columns}
+        if args.color_by:
+            recipe["colorBy"] = args.color_by
+    else:
+        recipe = json.loads(Path(args.recipe).read_text(encoding="utf8"))
+    print(json.dumps(render(recipe, args.source, args.output)))

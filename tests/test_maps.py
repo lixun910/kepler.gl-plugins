@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EX = ROOT / "examples"
-sys.path.insert(0, str(ROOT / "plugins/kepler-gl-maps/skills/interactive-maps/scripts"))
+SCRIPTS = ROOT / "plugins/kepler-gl-maps/skills/interactive-maps/scripts"
+sys.path.insert(0, str(SCRIPTS))
 from render import render, prepare
 
 CASES = {
@@ -68,5 +69,28 @@ class Maps(unittest.TestCase):
                     self.assertEqual(read(folder / f".{client}-plugin/plugin.json")["name"], p["name"])
         for prefix in [".", ""]:
             args = read(f"plugins/kepler-gl-live/{prefix}mcp.json")["mcpServers"]["kepler-gl-live"]["args"]
-            self.assertEqual(args[args.index("--host")+1], "127.0.0.1")
-            self.assertEqual(args[args.index("--port")+1], "0")
+            self.assertIn("bridge.cjs", args[-2])
+            self.assertEqual(args[-1], "3.3.0-alpha.38")
+            self.assertIn("--ignore-scripts", args)
+
+    def test_presets_no_site_packages(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            for layer, source, rows in [("point","stops.csv",6),("heatmap","pickups.csv",737)]:
+                args = [sys.executable, "-I", "-S", str(SCRIPTS / "render.py"),
+                        layer, str(EX / source), str(Path(tmp)/(layer+".html"))]
+                if layer == "point":
+                    args += ["--color-by","visits"]
+                result = json.loads(subprocess.check_output(args, cwd=tmp))
+                self.assertEqual(result["rows"], rows)
+                self.assertEqual(result["layers"], [layer])
+                self.assertEqual(result["colorBy"], "visits" if layer == "point" else None)
+
+    def test_unknown_coordinates_and_duplicate_headers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp)/"broken.csv"
+            for text in ["lat,lng,lat,visits\n32,-100,31,1", "lat,lng,visits\nnan,-100,1",
+                         "lat,lng,visits\n20,180,Infinity"]:
+                f.write_text(text)
+                with self.assertRaises(ValueError):
+                    prepare(json.loads((EX/"visits.json").read_text()), f)
